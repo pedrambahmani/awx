@@ -1,0 +1,73 @@
+
+---
+- name: Ansible Semaphore Deployment Test
+  hosts: all
+  become: true
+
+  tasks:
+
+    - name: Ensure Docker service is running
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Create website directory
+      ansible.builtin.file:
+        path: /opt/semaphore-web
+        state: directory
+        mode: '0755'
+
+    - name: Create index.html
+      ansible.builtin.copy:
+        dest: /opt/semaphore-web/index.html
+        mode: '0644'
+        content: |
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="UTF-8">
+            <title>Ansible Semaphore Test</title>
+          </head>
+          <body style="background:#0f172a;
+                       color:#38bdf8;
+                       text-align:center;
+                       font-family:Arial;
+                       padding-top:150px;">
+
+            <h1>Welcome to Ansible Semaphore Test</h1>
+            <h3>Deployment Successful!</h3>
+            <p>Powered by Ansible, Semaphore and Docker</p>
+
+          </body>
+          </html>
+
+    - name: Remove previous test container
+      ansible.builtin.command:
+        cmd: docker rm -f semaphore-nginx
+      failed_when: false
+
+    - name: Deploy Nginx container
+      ansible.builtin.command: >
+        docker run -d
+        --name semaphore-nginx
+        --restart unless-stopped
+        -p 8095:80
+        -v /opt/semaphore-web:/usr/share/nginx/html:ro
+        nginx:alpine
+
+    - name: Verify website availability
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8095
+        status_code: 200
+        return_content: yes
+      register: web_result
+      until: >
+        web_result.status == 200 and
+        'Welcome to Ansible Semaphore Test' in web_result.content
+      retries: 5
+      delay: 3
+
+    - name: Display deployment status
+      ansible.builtin.debug:
+        msg: "Semaphore deployment successful on port 8095"
